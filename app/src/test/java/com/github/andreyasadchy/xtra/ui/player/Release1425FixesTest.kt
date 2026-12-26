@@ -5,6 +5,7 @@ import com.github.andreyasadchy.xtra.ui.main.MainViewModel
 import com.github.andreyasadchy.xtra.ui.tv.TvChangelog
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,27 +21,31 @@ class Release1425FixesTest {
     @Test
     fun migrateLegacyUpdateUrl_rewritesKnownLegacyRepos_andPreservesCustomForks() {
         assertEquals(
-            "https://api.github.com/repos/razeNFR/XtraPlus/releases/latest",
+            "https://api.github.com/repos/Yarmiplay/XtraPlus/releases/latest",
             MainViewModel.migrateLegacyUpdateUrl("https://api.github.com/repos/crackededed/Xtra/releases/latest"),
         )
         assertEquals(
-            "https://api.github.com/repos/razeNFR/XtraPlus/releases/latest",
+            "https://api.github.com/repos/Yarmiplay/XtraPlus/releases/latest",
             MainViewModel.migrateLegacyUpdateUrl("https://api.github.com/repos/andreyasadchy/Xtra/releases/latest"),
         )
         assertEquals(
-            "https://api.github.com/repos/razeNFR/XtraPlus/releases/latest",
+            "https://api.github.com/repos/Yarmiplay/XtraPlus/releases/latest",
             MainViewModel.migrateLegacyUpdateUrl("https://api.github.com/repos/razeNFR/XtraATV/releases/latest"),
         )
         assertEquals(
-            "https://api.github.com/repos/razeNFR/XtraPlus/releases?per_page=15",
+            "https://api.github.com/repos/Yarmiplay/XtraPlus/releases/latest",
+            MainViewModel.migrateLegacyUpdateUrl("https://api.github.com/repos/razeNFR/XtraPlus/releases/latest"),
+        )
+        assertEquals(
+            "https://api.github.com/repos/Yarmiplay/XtraPlus/releases?per_page=15",
             MainViewModel.resolveUpdateRequestUrl("https://api.github.com/repos/crackededed/Xtra/releases/latest"),
         )
         assertEquals(
-            "https://api.github.com/repos/razeNFR/XtraPlus/releases?per_page=25",
+            "https://api.github.com/repos/Yarmiplay/XtraPlus/releases?per_page=25",
             TvChangelog.resolveReleasesListUrl("https://api.github.com/repos/crackededed/Xtra/releases/latest"),
         )
         assertEquals(
-            "https://api.github.com/repos/razeNFR/XtraPlus/releases?per_page=25",
+            "https://api.github.com/repos/Yarmiplay/XtraPlus/releases?per_page=25",
             TvChangelog.resolveReleasesListUrl("https://api.github.com/repos/razeNFR/XtraATV/releases/latest"),
         )
         // Custom personal fork URL stays untouched
@@ -63,6 +68,42 @@ class Release1425FixesTest {
         assertTrue(MainViewModel.isNewerVersion("XtraPlus 1.4.25", "1.4.24-tv"))
         assertFalse(MainViewModel.isNewerVersion("v1.4.24-tv", "1.4.24-tv"))
         assertFalse(MainViewModel.isNewerVersion("v1.4.23-tv", "1.4.24-tv"))
+
+        assertTrue(MainViewModel.isNewerVersion("v1.4.29-tv.1", "1.4.29-tv"))
+        assertTrue(MainViewModel.isNewerVersion("v1.4.29-tv.2", "1.4.29-tv.1"))
+        assertTrue(MainViewModel.isNewerVersion("v1.4.30-tv", "1.4.29-tv.1"))
+        assertFalse(MainViewModel.isNewerVersion("v1.4.29-tv.1", "1.4.29-tv.1"))
+        assertFalse(MainViewModel.isNewerVersion("v1.4.29-tv", "1.4.29-tv.1"))
+        assertEquals(listOf(1, 4, 29, 1), MainViewModel.versionParts("v1.4.29-tv.1"))
+        assertEquals(listOf(1, 4, 30), MainViewModel.versionParts("v1.4.30-tv"))
+    }
+
+    @Test
+    fun parseUpdatePayload_acceptsForkTagAndApkAsset() {
+        val body = """
+            [{
+              "tag_name": "v1.4.29-tv.1",
+              "name": "XtraPlus v1.4.29-tv.1",
+              "draft": false,
+              "prerelease": false,
+              "body": "Fork build",
+              "assets": [{
+                "name": "XtraPlus-1.4.29-tv.1.apk",
+                "content_type": "application/octet-stream",
+                "browser_download_url": "https://github.com/Yarmiplay/XtraPlus/releases/download/v1.4.29-tv.1/XtraPlus-1.4.29-tv.1.apk",
+                "size": 12
+              }]
+            }]
+        """.trimIndent()
+        val parsed = MainViewModel.parseUpdatePayload(Json, body, lastChecked = 0L, installedVersion = "1.4.29-tv")
+        assertEquals(
+            "https://github.com/Yarmiplay/XtraPlus/releases/download/v1.4.29-tv.1/XtraPlus-1.4.29-tv.1.apk",
+            parsed?.downloadUrl,
+        )
+        assertEquals("XtraPlus v1.4.29-tv.1", parsed?.version)
+        assertNull(
+            MainViewModel.parseUpdatePayload(Json, body, lastChecked = 0L, installedVersion = "1.4.29-tv.1")
+        )
     }
 
     // -------------------------------------------------------------------------

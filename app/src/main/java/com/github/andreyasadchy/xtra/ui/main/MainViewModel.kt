@@ -1282,26 +1282,26 @@ class MainViewModel(
         /** Public proxy of nadeko, in the default list since 1.2.9. */
         const val NADEKO_PROXY = "twitch-al.nadeko.net/live/\$channel"
 
-        /** Canonical GitHub releases URL for XtraPlus. */
-        const val DEFAULT_UPDATE_URL = "https://api.github.com/repos/razeNFR/XtraPlus/releases/latest"
+        /** Canonical GitHub releases URL for this XtraPlus fork. */
+        const val DEFAULT_UPDATE_URL = "https://api.github.com/repos/Yarmiplay/XtraPlus/releases/latest"
 
         private val LEGACY_UPDATE_REPO_REGEX = Regex(
-            """api\.github\.com/repos/(?:crackededed/Xtra|andreyasadchy/Xtra|razeNFR/XtraATV)/""",
+            """api\.github\.com/repos/(?:crackededed/Xtra|andreyasadchy/Xtra|razeNFR/XtraATV|razeNFR/XtraPlus)/""",
             RegexOption.IGNORE_CASE,
         )
 
         /**
-         * Migrates known legacy Xtra / XtraATV GitHub release URLs (`crackededed/Xtra`, `andreyasadchy/Xtra`,
-         * `razeNFR/XtraATV`) to `razeNFR/XtraPlus`, leaving custom user fork URLs untouched.
+         * Migrates upstream Xtra / XtraATV / XtraPlus GitHub release URLs to `Yarmiplay/XtraPlus`,
+         * leaving other custom fork URLs untouched.
          */
         fun migrateLegacyUpdateUrl(url: String?): String? {
             val trimmed = url?.trim() ?: return null
             if (trimmed.isEmpty()) return trimmed
-            return trimmed.replace(LEGACY_UPDATE_REPO_REGEX, "api.github.com/repos/razeNFR/XtraPlus/")
+            return trimmed.replace(LEGACY_UPDATE_REPO_REGEX, "api.github.com/repos/Yarmiplay/XtraPlus/")
         }
 
         /**
-         * Persists migration of a legacy `update_url` preference to `razeNFR/XtraPlus` and clears any stale
+         * Persists migration of a legacy `update_url` preference to `Yarmiplay/XtraPlus` and clears any stale
          * cached changelog entries fetched from the old repository (e.g. after restoring an upstream Xtra backup).
          */
         fun normalizeUpdatePrefs(context: Context) {
@@ -1314,12 +1314,30 @@ class MainViewModel(
             }
         }
 
+        /**
+         * Numeric version parts. `v1.4.29-tv.1` becomes 1, 4, 29, 1 so a fork patch is newer than `1.4.29-tv`,
+         * and `v1.4.30-tv` is newer than both.
+         */
+        fun versionParts(version: String?): List<Int>? {
+            if (version.isNullOrBlank()) return null
+            val cleaned = version.trim()
+                .removePrefix("XtraPlus")
+                .removePrefix("Xtra TV")
+                .trim()
+                .removePrefix("v")
+                .removePrefix("V")
+                .removeSuffix("-DEBUG")
+                .trim()
+            val normalized = cleaned.replace(Regex("""-tv(?=\.|$)""", RegexOption.IGNORE_CASE), "")
+            val match = Regex("""\d+(?:\.\d+)*""").find(normalized) ?: return null
+            return match.value.split('.').mapNotNull { it.toIntOrNull() }.takeIf { it.isNotEmpty() }
+        }
+
         /** True when the release [remoteVersion] on GitHub is newer than the installed [installedVersion]. */
         fun isNewerVersion(remoteVersion: String?, installedVersion: String = com.github.andreyasadchy.xtra.BuildConfig.VERSION_NAME): Boolean {
             if (remoteVersion.isNullOrBlank()) return false
-            val regex = Regex("""\d+(?:\.\d+)+""")
-            val remote = regex.find(remoteVersion)?.value?.split('.')?.mapNotNull { it.toIntOrNull() }
-            val local = regex.find(installedVersion)?.value?.split('.')?.mapNotNull { it.toIntOrNull() }
+            val remote = versionParts(remoteVersion)
+            val local = versionParts(installedVersion)
             if (!remote.isNullOrEmpty() && !local.isNullOrEmpty()) {
                 val maxLen = maxOf(remote.size, local.size)
                 for (i in 0 until maxLen) {
@@ -1375,9 +1393,11 @@ class MainViewModel(
             var targetAsset: JsonObject? = null
             var targetIdx = -1
             for ((idx, rel) in releases.withIndex()) {
-                val apk = rel["assets"]?.jsonArray?.firstOrNull {
-                    (it as? JsonObject)?.get("content_type")?.jsonPrimitive?.contentOrNull == "application/vnd.android.package-archive"
-                } as? JsonObject
+                val apk = rel["assets"]?.jsonArray?.mapNotNull { it as? JsonObject }?.firstOrNull { asset ->
+                    val type = asset["content_type"]?.jsonPrimitive?.contentOrNull
+                    val name = asset["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    type == "application/vnd.android.package-archive" || name.endsWith(".apk", ignoreCase = true)
+                }
                 if (apk != null) {
                     targetRelease = rel
                     targetAsset = apk

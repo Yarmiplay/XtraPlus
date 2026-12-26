@@ -49,6 +49,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -67,6 +69,8 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -455,10 +459,15 @@ fun TvSideMenu(state: TvMenuState, onClick: (Int) -> Unit) {
     val bottom = androidx.compose.ui.graphics.lerp(Color(0xFF100F15), ambient, if (hasAmbient) 0.14f else 0.05f)
     val clipPath = remember { Path() }
     val boxWidth = if (settledCollapsed) RAIL_WIDTH else fullWidth
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+    // clipPath in drawWithContent does not clip graphicsLayer children (labels, dividers, now-playing).
+    // Those layers otherwise paint past the rail and past the growing panel edge.
+    val revealShape = remember(isRtl) { SideMenuRevealShape(openProvider, isRtl) }
     Box(
         Modifier
             .width(boxWidth)
             .fillMaxHeight()
+            .clipToBounds()
             .onFocusChanged {
                 menuHasFocus = it.hasFocus
                 if (!it.hasFocus) {
@@ -474,20 +483,21 @@ fun TvSideMenu(state: TvMenuState, onClick: (Int) -> Unit) {
             }
             .drawWithContent {
                 val p = openState.value.coerceIn(0f, 1f)
-                val railPx = RAIL_WIDTH.toPx()
-                val visibleW = (railPx + (size.width - railPx) * p).coerceAtMost(size.width)
+                val (left, right) = TvSideMenuReveal.edges(size.width, RAIL_WIDTH.toPx(), p, isRtl)
+                val visibleW = (right - left).coerceAtLeast(0f)
                 val cornerPx = 22.dp.toPx()
+                val innerCorner = CornerRadius(cornerPx, cornerPx)
                 clipPath.rewind()
                 clipPath.addRoundRect(
                     RoundRect(
-                        left = 0f,
+                        left = left,
                         top = 0f,
-                        right = visibleW,
+                        right = right,
                         bottom = size.height,
-                        topLeftCornerRadius = CornerRadius.Zero,
-                        bottomLeftCornerRadius = CornerRadius.Zero,
-                        topRightCornerRadius = CornerRadius(cornerPx, cornerPx),
-                        bottomRightCornerRadius = CornerRadius(cornerPx, cornerPx),
+                        topLeftCornerRadius = if (isRtl) innerCorner else CornerRadius.Zero,
+                        bottomLeftCornerRadius = if (isRtl) innerCorner else CornerRadius.Zero,
+                        topRightCornerRadius = if (isRtl) CornerRadius.Zero else innerCorner,
+                        bottomRightCornerRadius = if (isRtl) CornerRadius.Zero else innerCorner,
                     )
                 )
                 if (p > 0.001f) {
@@ -503,7 +513,7 @@ fun TvSideMenu(state: TvMenuState, onClick: (Int) -> Unit) {
                             0.0f to ambient.copy(alpha = 0.20f * p),
                             0.55f to ambient.copy(alpha = 0.06f * p),
                             1.0f to Color.Transparent,
-                            center = Offset(visibleW * 0.25f, 0f),
+                            center = Offset(left + visibleW * 0.25f, 0f),
                             radius = visibleW * 1.35f,
                         )
                     )
@@ -526,6 +536,16 @@ fun TvSideMenu(state: TvMenuState, onClick: (Int) -> Unit) {
                 }
             }
     ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Read the open progress here so the layer clip follows the expand/collapse animation.
+                    openState.value
+                    clip = true
+                    shape = revealShape
+                }
+        ) {
         Column(
             Modifier
                 // laid out at the width of the open menu whatever the width shown: nothing moves nor wraps while it opens
@@ -758,6 +778,35 @@ fun TvSideMenu(state: TvMenuState, onClick: (Int) -> Unit) {
                 }
             }
         }
+        }
+    }
+}
+
+/**
+ * Clips menu content, including graphicsLayer children, to the revealed strip.
+ * Reading [open] inside the layer keeps the clip in step with the expand animation.
+ */
+private class SideMenuRevealShape(
+    private val open: () -> Float,
+    private val rtl: Boolean,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val mirror = rtl || layoutDirection == LayoutDirection.Rtl
+        val (left, right) = TvSideMenuReveal.edges(size.width, with(density) { RAIL_WIDTH.toPx() }, open(), mirror)
+        val corner = with(density) { 22.dp.toPx() }
+        val inner = CornerRadius(corner, corner)
+        return Outline.Rounded(
+            RoundRect(
+                left = left,
+                top = 0f,
+                right = right,
+                bottom = size.height,
+                topLeftCornerRadius = if (mirror) inner else CornerRadius.Zero,
+                bottomLeftCornerRadius = if (mirror) inner else CornerRadius.Zero,
+                topRightCornerRadius = if (mirror) CornerRadius.Zero else inner,
+                bottomRightCornerRadius = if (mirror) CornerRadius.Zero else inner,
+            )
+        )
     }
 }
 

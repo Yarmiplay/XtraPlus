@@ -87,8 +87,7 @@ import kotlin.time.Instant
 object TvChangelog {
 
     private const val PREF_CHANGELOG_CACHE = "tv_changelog_releases_cache"
-    private const val DEFAULT_RELEASES_URL = "https://api.github.com/repos/razeNFR/XtraPlus/releases?per_page=25"
-    private val VERSION_REGEX = Regex("""\d+(?:\.\d+)+""")
+    private const val DEFAULT_RELEASES_URL = "https://api.github.com/repos/Yarmiplay/XtraPlus/releases?per_page=25"
     private val INSTALL_FOOTER_REGEX = Regex("""\n+#{1,4}\s*Install\b[\s\S]*$""", RegexOption.IGNORE_CASE)
 
     class Entry(
@@ -112,7 +111,7 @@ object TvChangelog {
     }
 
     private fun extractVersionNumber(text: String?): String? =
-        text?.let { VERSION_REGEX.find(it)?.value }
+        MainViewModel.versionParts(text)?.joinToString(".")
 
     private fun cleanNotesBody(raw: String): String {
         val withoutInstall = raw.replace("\r", "").replace(INSTALL_FOOTER_REGEX, "").trim()

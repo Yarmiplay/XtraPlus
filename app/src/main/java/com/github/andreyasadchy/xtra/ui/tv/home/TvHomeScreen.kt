@@ -1467,13 +1467,14 @@ private fun HeroBanner(
                 )
             }
             Spacer(Modifier.height(16.dp))
+            val heroRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 HeroActionPill(
                     icon = R.drawable.tv_ic_play,
                     label = context.getString(R.string.watch_live),
                     primary = true,
                     modifier = Modifier
-                        .leftEdge(0, actions.openMenu)
+                        .leftEdge(0, actions.openMenu, 2)
                         .focusRequester(firstRequester)
                         .focusRequester(watchRequester)
                         .onFocusChanged { if (it.isFocused) onFocusedPill(0, "watch") },
@@ -1491,10 +1492,12 @@ private fun HeroBanner(
                     label = context.getString(R.string.tv_channel_page),
                     primary = false,
                     modifier = Modifier
+                        .leftEdge(1, actions.openMenu, 2)
                         .focusRequester(channelRequester)
                         .onFocusChanged { if (it.isFocused) onFocusedPill(1, "channel") }
                         .onPreviewKeyEvent { event ->
-                            event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight
+                            // LTR: channel is the rightmost pill, so Right stays put. RTL: Left is handled by leftEdge.
+                            !heroRtl && event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight
                         },
                     onClick = {
                         onSelectedPill(1, "channel")
@@ -1866,12 +1869,18 @@ internal fun RowTitle(title: String, icon: Int? = null, startPadding: Dp = 12.dp
     }
 }
 
-/** Left on the first card opens the side menu. */
-internal fun Modifier.leftEdge(index: Int, openMenu: () -> Unit) = onPreviewKeyEvent { event ->
-    if (index == 0 && event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
-        openMenu()
-        true
-    } else false
+/** Left on the visual leftmost card opens the side menu. */
+@Composable
+internal fun Modifier.leftEdge(index: Int, openMenu: () -> Unit, itemCount: Int = 1): Modifier {
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    return onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft &&
+            com.github.andreyasadchy.xtra.ui.tv.TvDpadFocus.shouldOpenMenuOnRowLeft(index, itemCount, isRtl)
+        ) {
+            openMenu()
+            true
+        } else false
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1936,7 +1945,7 @@ private fun StreamRow(
                             isRtl = isRtl,
                             skipFade = { stream.channelLogin != null && previewLogin() == stream.channelLogin && previewPlayer() != null },
                         )
-                        .leftEdge(index, actions.openMenu)
+                        .leftEdge(index, actions.openMenu, row.items.size + if (row.seeAllId != 0 || row.onSeeAll != null) 1 else 0)
                         .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                         .then(cardModifier(index, itemKey)),
                     onClick = {
@@ -1964,6 +1973,7 @@ private fun StreamRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
+                            .leftEdge(seeAllIndex, actions.openMenu, row.items.size + 1)
                             .then(cardModifier(seeAllIndex, "seeAll")),
                     ) {
                         onCardSelected(seeAllIndex, "seeAll")
@@ -2017,7 +2027,7 @@ private fun MultiStreamRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
-                            .leftEdge(index, actions.openMenu)
+                            .leftEdge(index, actions.openMenu, row.items.size)
                             .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(cardModifier(index, itemKey)),
                         onClick = {
@@ -2293,7 +2303,7 @@ private fun GameRow(
                             endWidth = 56.dp,
                             isRtl = isRtl,
                         )
-                        .leftEdge(index, actions.openMenu)
+                        .leftEdge(index, actions.openMenu, row.items.size + if (row.seeAllId != 0 || row.onSeeAll != null) 1 else 0)
                         .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                         .then(cardModifier(index, itemKey))
                         .onFocusChanged { if (it.hasFocus) actions.onPictureFocused(game) },
@@ -2321,6 +2331,7 @@ private fun GameRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
+                            .leftEdge(seeAllIndex, actions.openMenu, row.items.size + 1)
                             .then(cardModifier(seeAllIndex, "seeAll")),
                     ) {
                         onCardSelected(seeAllIndex, "seeAll")
@@ -2383,7 +2394,7 @@ private fun OfflineChannelRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
-                            .leftEdge(index, actions.openMenu)
+                            .leftEdge(index, actions.openMenu, row.items.size)
                             .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(cardModifier(index, itemKey)),
                         onClick = {
@@ -2529,7 +2540,7 @@ private fun RecentChannelRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
-                            .leftEdge(index, actions.openMenu)
+                            .leftEdge(index, actions.openMenu, row.items.size)
                             .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(cardModifier(index, itemKey)),
                         onClick = {

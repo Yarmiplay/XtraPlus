@@ -667,7 +667,7 @@ internal fun ResumeRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
-                            .leftEdge(index, actions.openMenu)
+                            .leftEdge(index, actions.openMenu, row.items.size)
                             .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(cardModifier(index, item.id))
                             .onFocusChanged { if (it.hasFocus) actions.onPictureFocused(item) },
@@ -721,7 +721,7 @@ internal fun VideoRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
-                            .leftEdge(index, actions.openMenu)
+                            .leftEdge(index, actions.openMenu, row.items.size)
                             .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(cardModifier(index, itemKey))
                             .onFocusChanged { if (it.hasFocus) actions.onPictureFocused(item) },
@@ -1224,7 +1224,7 @@ internal fun ClipRow(
                                 endWidth = 56.dp,
                                 isRtl = isRtl,
                             )
-                            .leftEdge(index, actions.openMenu)
+                            .leftEdge(index, actions.openMenu, row.items.size)
                             .then(if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(cardModifier(index, itemKey))
                             .onFocusChanged { if (it.hasFocus) actions.onPictureFocused(clip) },

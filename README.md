@@ -13,7 +13,7 @@ One single APK adapts automatically to your device — bringing a dedicated remo
 
 | Platform | Repository | Description |
 |---|---|---|
-| 📱📺 **Android Mobile & TV** | [**XtraPlus**](https://github.com/razeNFR/XtraPlus) *(current)* | Native Android phone, tablet & Android TV client |
+| 📱📺 **Android Mobile & TV** | [**XtraPlus**](https://github.com/Yarmiplay/XtraPlus) *(current)* | Native Android phone, tablet & Android TV client |
 | 💻 **Windows (PC)** | [**XtraPlus Desktop**](https://github.com/razeNFR/XtraPlus-Desktop) | Native Windows client (adblock, 1440p/4K, multi-stream, popout windows, full chat) |
 
 | TV Home | Mobile Home |
@@ -24,7 +24,7 @@ One single APK adapts automatically to your device — bringing a dedicated remo
 
 > **Android TV / Fire TV quick install (Downloader app):** enter code **`8750269`** (`aftv.news/8750269`) to always download the latest XtraPlus APK automatically.
 
-Or grab the APK directly from the [Releases](https://github.com/razeNFR/XtraPlus/releases/latest) page:
+Or grab the APK directly from the [Releases](https://github.com/Yarmiplay/XtraPlus/releases/latest) page:
 
 - **On Android TV**: open the **Downloader** app and enter code **`8750269`** (allow installing unknown apps when prompted), or install from a computer with `adb install XtraPlus-latest.apk`.
 - **On Mobile**: download and open the APK directly on your phone or tablet.

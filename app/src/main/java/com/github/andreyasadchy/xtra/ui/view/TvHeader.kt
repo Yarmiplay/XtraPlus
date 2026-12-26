@@ -456,6 +456,7 @@ object TvHeader {
         val hasWallpaper = com.github.andreyasadchy.xtra.ui.tv.TvWallpaper.isActiveReactive(context)
         val headerTextStyle = if (hasWallpaper) WallpaperTextShadow else androidx.compose.ui.text.TextStyle.Default
         val scope = rememberCoroutineScope()
+        val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
         val all = snapshot.left + snapshot.tabs + snapshot.afterTabs + snapshot.right
         if (snapshot.isSearch && (context as? MainActivity)?.isTvMenuOpen() != true) {
             LaunchedEffect(Unit) {
@@ -594,8 +595,8 @@ object TvHeader {
                                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     when (event.key) {
                                         Key.DirectionUp -> true
-                                        Key.DirectionLeft -> index == 0
-                                        Key.DirectionRight -> index == titleActions.lastIndex
+                                        Key.DirectionLeft -> com.github.andreyasadchy.xtra.ui.tv.TvDpadFocus.shouldOpenMenuOnRowLeft(index, titleActions.size, isRtl)
+                                        Key.DirectionRight -> if (isRtl) index == 0 else index == titleActions.lastIndex
                                         Key.DirectionDown -> {
                                             // back on the tab shown, else in the page
                                             if (runCatching { tabRequester.requestFocus() }.getOrDefault(false) != true) {
@@ -665,11 +666,11 @@ object TvHeader {
                                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                             when (event.key) {
                                                 // left on the first action: the side menu
-                                                Key.DirectionLeft -> if (index == 0) {
+                                                Key.DirectionLeft -> if (com.github.andreyasadchy.xtra.ui.tv.TvDpadFocus.shouldOpenMenuOnRowLeft(index, actionsLine.size, isRtl)) {
                                                     findActivity(appBar)?.openTvMenu()
                                                     true
                                                 } else false
-                                                Key.DirectionRight -> index == actionsLine.lastIndex
+                                                Key.DirectionRight -> if (isRtl) index == 0 else index == actionsLine.lastIndex
                                                 Key.DirectionUp -> {
                                                     // the first line of actions: nothing above it (but the search bar)
                                                     val top = tops[action.key]
@@ -734,10 +735,14 @@ object TvHeader {
                                     action = action,
                                     isTab = isTab,
                                     modifier = modifier.onPreviewKeyEvent { event ->
-                                        if (index == 0 && event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft &&
+                                            com.github.andreyasadchy.xtra.ui.tv.TvDpadFocus.shouldOpenMenuOnRowLeft(index, tabsLine.size, isRtl)
+                                        ) {
                                             findActivity(appBar)?.openTvMenu()
                                             true
-                                        } else if (index == tabsLine.lastIndex && event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                                        } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight &&
+                                            (if (isRtl) index == 0 else index == tabsLine.lastIndex)
+                                        ) {
                                             true
                                         } else false
                                     }

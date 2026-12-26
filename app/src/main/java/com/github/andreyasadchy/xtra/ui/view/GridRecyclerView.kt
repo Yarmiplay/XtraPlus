@@ -19,6 +19,7 @@ import com.github.andreyasadchy.xtra.ui.saved.filters.FiltersAdapter
 import com.github.andreyasadchy.xtra.ui.search.RecentSearchAdapter
 import com.github.andreyasadchy.xtra.ui.search.channels.ChannelSearchAdapter
 import com.github.andreyasadchy.xtra.ui.team.TeamMembersAdapter
+import com.github.andreyasadchy.xtra.ui.tv.TvDpadFocus
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 
@@ -534,17 +535,31 @@ class GridRecyclerView : RecyclerView {
                         return true
                     }
                 }
-                val span = gridLayoutManager.spanCount
-                val column = position % span
+                val span = columnCount.coerceAtLeast(1)
+                val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
                 val feature = featureLayoutManager?.takeIf { usesFeatureLayout }
-                val atStart = feature?.isAtStart(position) ?: (column == 0)
-                val atEnd = feature?.isAtEnd(position) ?: (column == span - 1)
+                val column = focusedColumn(card, position, span)
+                val atStart = if (feature != null) {
+                    if (isRtl) feature.isAtEnd(position) else feature.isAtStart(position)
+                } else {
+                    TvDpadFocus.isAtVisualLeftEdge(column, span, isRtl)
+                }
+                val atEnd = if (feature != null) {
+                    if (isRtl) feature.isAtStart(position) else feature.isAtEnd(position)
+                } else {
+                    TvDpadFocus.isAtVisualRightEdge(column, span, isRtl)
+                }
                 if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atStart) {
-                    // first column: left opens the side menu (the header is only reached with up)
+                    // visual left edge: left opens the side menu (the header is only reached with up)
                     TvHeader.findActivity(this)?.openTvMenu()
                     return true
                 }
-                if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && (atEnd || position == (adapter?.itemCount ?: 0) - 1)) {
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && (atEnd || (!isRtl && position == (adapter?.itemCount ?: 0) - 1) || (isRtl && position == 0))) {
+                    return true
+                }
+                // Move by adapter position so a parent ViewPager cannot steal Left/Right, and so RTL
+                // walks toward the visual neighbour instead of treating adapter index 0 as the left edge.
+                if (feature == null && moveFocusHorizontally(event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT, card, position, span, isRtl)) {
                     return true
                 }
             }
@@ -616,6 +631,51 @@ class GridRecyclerView : RecyclerView {
         return true
     }
 
+    /** Span index of the focused card: start column is 0 in both LTR and RTL. */
+    private fun focusedColumn(card: View, position: Int, span: Int): Int {
+        val spanIndex = (card.layoutParams as? GridLayoutManager.LayoutParams)?.spanIndex ?: -1
+        return TvDpadFocus.columnOf(position, span, spanIndex)
+    }
+
+    /**
+     * True when Left should open the side menu: the focused card is already on the visual left edge.
+     * Used by [com.github.andreyasadchy.xtra.ui.main.MainActivity] so a failed window-wide focus search
+     * cannot open the menu while the Following grid still has items to the left.
+     */
+    fun isFocusedAtVisualLeftEdge(): Boolean {
+        val card = focusedChild ?: return true
+        val position = getChildAdapterPosition(card)
+        if (position == NO_POSITION) {
+            return true
+        }
+        val span = columnCount.coerceAtLeast(1)
+        val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val feature = featureLayoutManager?.takeIf { usesFeatureLayout }
+        if (feature != null) {
+            return if (isRtl) feature.isAtEnd(position) else feature.isAtStart(position)
+        }
+        return TvDpadFocus.isAtVisualLeftEdge(focusedColumn(card, position, span), span, isRtl)
+    }
+
+    /** Moves focus to the visual left / right neighbour in a regular TV grid. */
+    private fun moveFocusHorizontally(toLeft: Boolean, card: View, position: Int, span: Int, isRtl: Boolean): Boolean {
+        val count = adapter?.itemCount ?: 0
+        val spanIndex = (card.layoutParams as? GridLayoutManager.LayoutParams)?.spanIndex ?: -1
+        val target = if (toLeft) {
+            TvDpadFocus.positionAfterMoveLeft(position, count, span, isRtl, spanIndex)
+        } else {
+            TvDpadFocus.positionAfterMoveRight(position, count, span, isRtl, spanIndex)
+        } ?: return true
+        val holder = findViewHolderForAdapterPosition(target)
+        if (holder != null && holder.itemView.isAttachedToWindow) {
+            holder.itemView.requestFocus()
+        } else {
+            scrollToPositionWithOffset(target, paddingTop + ((height - paddingTop - paddingBottom) * 0.22f).toInt())
+            post { findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }
+        }
+        return true
+    }
+
     /**
      * From the grown card, the D-pad goes to the cards that were around it before it grew (its neighbours in the grid of
      * cards of the same size), not to the cards that moved around it.
@@ -629,18 +689,19 @@ class GridRecyclerView : RecyclerView {
         }
         val span = feature.spanCount
         val count = adapter?.itemCount ?: 0
+        val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val column = position % span
         val target = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (column == 0) {
+                if (TvDpadFocus.isAtVisualLeftEdge(column, span, isRtl)) {
                     TvHeader.findActivity(this)?.openTvMenu()
                     return true
                 }
-                position - 1
+                TvDpadFocus.positionAfterMoveLeft(position, count, span, isRtl) ?: return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (column == span - 1 || position + 1 >= count) return true
-                position + 1
+                if (TvDpadFocus.isAtVisualRightEdge(column, span, isRtl) || position + 1 >= count && !isRtl || isRtl && position == 0) return true
+                TvDpadFocus.positionAfterMoveRight(position, count, span, isRtl) ?: return true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (position < span) return TvHeader.focusHeaderOf(this)

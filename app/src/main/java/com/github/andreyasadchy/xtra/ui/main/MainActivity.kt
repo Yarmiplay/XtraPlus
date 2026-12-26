@@ -618,7 +618,7 @@ class MainActivity : AppCompatActivity() {
                                 ) {
                                     viewModel.checkUpdates(
                                         prefs.getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                                        prefs.getString(C.UPDATE_URL, null) ?: "https://api.github.com/repos/razeNFR/XtraPlus/releases/latest",
+                                        prefs.getString(C.UPDATE_URL, null) ?: MainViewModel.DEFAULT_UPDATE_URL,
                                         tokenPrefs().getLong(C.UPDATE_LAST_CHECKED, 0)
                                     )
                                 }
@@ -1883,11 +1883,22 @@ class MainActivity : AppCompatActivity() {
             if (focus != null && focus.isInside(binding.navHostFragment) && (playerFragment as? PlayerFragment)?.isMaximizedPlayer() != true &&
                 focus.parent !is androidx.compose.ui.platform.ComposeView
             ) {
-                val next = FocusFinder.getInstance().findNextFocus(binding.root, focus, View.FOCUS_LEFT)
-                if (next == null || !next.isInside(binding.navHostFragment)) {
-                    tvMenuOpenedByBack = false
-                    showTvMenu(true)
-                    return true
+                val grid = focusedTvGrid(focus)
+                if (grid != null) {
+                    // Following (and other) grids live inside a ViewPager: window-wide FocusFinder can miss the
+                    // neighbour card and treat Left as "open the side menu". Trust the grid's visual left edge.
+                    if (grid.isFocusedAtVisualLeftEdge()) {
+                        tvMenuOpenedByBack = false
+                        showTvMenu(true)
+                        return true
+                    }
+                } else {
+                    val next = FocusFinder.getInstance().findNextFocus(binding.root, focus, View.FOCUS_LEFT)
+                    if (next == null || !next.isInside(binding.navHostFragment)) {
+                        tvMenuOpenedByBack = false
+                        showTvMenu(true)
+                        return true
+                    }
                 }
             }
         }
@@ -1958,6 +1969,11 @@ class MainActivity : AppCompatActivity() {
     private var tvMenuOpenedByBack = false
     fun isTvMenuOpen() = isTv && isTvMenuShown
     private fun isCompactRailEnabled() = isTv && prefs.getBoolean(C.TV_COMPACT_RAIL, true)
+
+    private fun tvMenuHiddenTranslationX(menu: View): Float {
+        val rtl = menu.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        return com.github.andreyasadchy.xtra.ui.tv.TvSideMenuReveal.hiddenTranslationX(menu.width.toFloat(), rtl)
+    }
 
     private fun applyTvFragmentPadding(f: Fragment, v: View) {
         if (!isTv) return
@@ -2701,7 +2717,7 @@ class MainActivity : AppCompatActivity() {
             updateTvMenuBackCallback()
             menu.animate().cancel()
             if (menu.width > 0) {
-                menu.animate().translationX(-menu.width.toFloat()).alpha(0f).setDuration(180L).withEndAction {
+                menu.animate().translationX(tvMenuHiddenTranslationX(menu)).alpha(0f).setDuration(180L).withEndAction {
                     if (!isTvMenuShown) {
                         menu.visibility = View.INVISIBLE
                     }
@@ -2709,7 +2725,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 menu.alpha = 0f
                 menu.visibility = View.INVISIBLE
-                menu.doOnLayout { if (!isTvMenuShown) it.translationX = -it.width.toFloat() }
+                menu.doOnLayout { if (!isTvMenuShown) it.translationX = tvMenuHiddenTranslationX(it) }
             }
         }
         (playerFragment as? PlayerFragment)?.scheduleTvMinimizedGhostCheck()
@@ -4399,6 +4415,17 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
+    private fun focusedTvGrid(focus: View): com.github.andreyasadchy.xtra.ui.view.GridRecyclerView? {
+        var view: View? = focus
+        while (view != null) {
+            if (view is com.github.andreyasadchy.xtra.ui.view.GridRecyclerView) {
+                return view
+            }
+            view = view.parent as? View
+        }
+        return null
+    }
+
     private fun startPlayer(fragment: Fragment) {
         ExoPlayerService.stoppedByIdleTimeout = false
         com.github.andreyasadchy.xtra.ui.player.MediaPlayerService.stoppedByIdleTimeout = false
@@ -4939,7 +4966,7 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         sideMenu.alpha = 0f
                         sideMenu.visibility = View.INVISIBLE
-                        sideMenu.doOnLayout { if (!isTvMenuShown) it.translationX = -it.width.toFloat() }
+                        sideMenu.doOnLayout { if (!isTvMenuShown) it.translationX = tvMenuHiddenTranslationX(it) }
                     }
                 }
             }
